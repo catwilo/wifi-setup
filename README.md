@@ -136,3 +136,15 @@ docs/nmcli-manual.md   repertorio nmcli para operar a mano cuando `wifi` no alca
 
 Ver `ARCHITECTURE.md` para el mapa de modulos y las decisiones de diseno.
 
+
+## Driver Broadcom wl en Debian
+
+Para la tarjeta PCI `14e4:4727`, ejecuta `bash install-wl.sh`.
+`bash install-wl.sh --check` comprueba el hardware sin aplicar cambios.
+El instalador requiere una conexión disponible, APT con `non-free` y los
+headers del kernel activo. Usa `broadcom-sta-dkms` y deja al paquete Debian
+configurar los módulos. El comando no descarga el driver que esté en uso.
+
+Tras reiniciar, comprueba `lspci -nnk -d 14e4:4727` y confirma que
+`Kernel driver in use` sea `wl`. Si no se carga, revisa Secure Boot y las
+reglas locales de modprobe antes de cambiar el gestor de red.
