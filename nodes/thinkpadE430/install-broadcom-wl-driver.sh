@@ -37,6 +37,32 @@ if ! "$supported"; then
 fi
 [[ ${1:-} != --check ]] || exit 0
 
+_wl_has_candidate() {
+    LC_ALL=C apt-cache policy broadcom-sta-dkms |
+        awk '$1 == "Candidate:" && $2 != "(none)" { found = 1 } END { exit !found }'
+}
+
+_enable_non_free() {
+    local source=/etc/apt/sources.list.d/wifi-setup-e430-non-free.sources
+    local keyring=/usr/share/keyrings/debian-archive-keyring.gpg
+    local codename=${VERSION_CODENAME:-}
+
+    "${root[@]}" apt-get update || return
+    _wl_has_candidate && return 0
+    if [[ ! $codename =~ ^[a-z][a-z0-9]*$ || ! -r $keyring ]]; then
+        printf 'Cannot configure the official Debian non-free source.\n' >&2
+        return 1
+    fi
+
+    if [[ ! -e $source ]]; then
+        printf 'Types: deb\nURIs: https://deb.debian.org/debian\nSuites: %s\nComponents: non-free\nSigned-By: %s\n' \
+            "$codename" "$keyring" |
+            "${root[@]}" tee "$source" >/dev/null || return
+        "${root[@]}" apt-get update || return
+    fi
+    _wl_has_candidate
+}
+
 kernel=$(uname -r)
 if dpkg-query -W -f='${Status}' broadcom-sta-dkms 2>/dev/null | grep -qx 'install ok installed' &&
     modinfo -k "$kernel" wl >/dev/null 2>&1; then
@@ -48,7 +74,10 @@ root=()
 if (( EUID != 0 )); then
     root=(sudo)
 fi
-"${root[@]}" apt-get update
+if ! _enable_non_free; then
+    printf 'Could not enable APT non-free or find broadcom-sta-dkms.\n' >&2
+    exit 1
+fi
 packages=("linux-headers-$kernel" broadcom-sta-dkms)
 if [[ ${VERSION_CODENAME:-} == trixie ]] && apt-cache madison broadcom-sta-dkms | awk '/trixie-backports/ { found = 1 } END { exit !found }'; then
     packages=("linux-headers-$kernel" broadcom-sta-dkms/trixie-backports)
