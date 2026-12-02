@@ -10,11 +10,10 @@ perfiles y prioridades independientes por antena.
 
     sudo bash install.sh
 
-Auto-detecta antenas (USB=PRIMARY, nativa=SECONDARY), pregunta SSID/PSK
-si no hay perfiles previos, y deja NM como gestor de red, iwd como
-fallback manual (parado, activable con `wifi fallback on`), SSH
-hardened en el puerto 22. Relanza en
-tmux para sobrevivir cortes de SSH durante el install.
+Instala las dependencias generales de Debian, el comando `wifi`, su unidad
+de fallback de arranque y el estado local. No configura perfiles, no cambia
+el gestor de red y no instala drivers de hardware. La configuracion WiFi se
+hace despues con los subcomandos `wifi`.
 
 
 ## Uso rapido
@@ -137,14 +136,10 @@ docs/nmcli-manual.md   repertorio nmcli para operar a mano cuando `wifi` no alca
 Ver `ARCHITECTURE.md` para el mapa de modulos y las decisiones de diseno.
 
 
-## Driver Broadcom wl en Debian
+## Driver Broadcom wl del ThinkPad E430
 
-Para la tarjeta PCI `14e4:4727`, ejecuta `bash install-wl.sh`.
-`bash install-wl.sh --check` comprueba el hardware sin aplicar cambios.
-El instalador requiere una conexión disponible, APT con `non-free` y los
-headers del kernel activo. Usa `broadcom-sta-dkms` y deja al paquete Debian
-configurar los módulos. El comando no descarga el driver que esté en uso.
-
-Tras reiniciar, comprueba `lspci -nnk -d 14e4:4727` y confirma que
-`Kernel driver in use` sea `wl`. Si no se carga, revisa Secure Boot y las
-reglas locales de modprobe antes de cambiar el gestor de red.
+El instalador general `install.sh` no instala drivers de hardware. Para la
+tarjeta PCI Broadcom `14e4:4727` del E430, consulta
+[`nodes/thinkpadE430/README.md`](nodes/thinkpadE430/README.md) y ejecuta
+`bash nodes/thinkpadE430/install-broadcom-wl-driver.sh` de forma optativa.
+El modo `--check` solo verifica que el dispositivo compatible este presente.

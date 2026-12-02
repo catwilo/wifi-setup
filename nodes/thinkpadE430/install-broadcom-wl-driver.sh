@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
+# install-broadcom-wl-driver.sh -- optional Broadcom driver for E430 PCI 14e4:4727.
 set -euo pipefail
 export PATH="/usr/sbin:/sbin:$PATH"
 
-if [[ $# -gt 1 || ( $# -eq 1 && $1 != --check ) ]]; then
-    printf 'Usage: bash install-wl.sh [--check]\n' >&2
-    exit 2
-fi
+usage() {
+    printf '%s\n' 'Usage: bash nodes/thinkpadE430/install-broadcom-wl-driver.sh [--check]'
+    printf '%s\n' 'Instala Broadcom wl para ThinkPad E430 con PCI 14e4:4727.'
+}
+
+case ${1:-} in
+    -h|--help) usage; exit 0 ;;
+    '') ;;
+    --check) ;;
+    *) usage >&2; exit 2 ;;
+esac
 
 . /etc/os-release
 if [[ ${ID:-} != debian ]]; then
@@ -15,7 +23,8 @@ fi
 
 # Check PCI IDs without requiring pciutils on a fresh installation.
 supported=false
-for device in /sys/bus/pci/devices/*; do
+pci_devices=${WIFI_SETUP_PCI_DEVICES:-/sys/bus/pci/devices}
+for device in "$pci_devices"/*; do
     [[ -r $device/vendor && -r $device/device ]] || continue
     [[ $(<"$device/vendor") == 0x14e4 ]] || continue
     case $(<"$device/device") in

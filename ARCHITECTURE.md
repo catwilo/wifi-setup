@@ -5,10 +5,12 @@
     NetworkManager      WiFi + DHCP + DNS (backbone)
     iwd                 fallback con DHCP integrado (`wifi fallback on`)
     systemd-resolved    DNS stub (127.0.0.53), dueno de /etc/resolv.conf
-    wl (broadcom-sta)   driver Broadcom, requerido en BCM4313/BCM4727
+    nodes/<device>/        excepciones de hardware, optativas
+    nodes/thinkpadE430/    driver Broadcom wl para PCI 14e4:4727
 
-NM es el gestor por defecto. iwd solo via `wifi fallback on`.
-No se usa: dhcpcd, systemd-networkd, wpa_supplicant directo.
+NetworkManager es la base de WiFi. iwd queda como fallback optativo con
+`wifi fallback on`. El driver Broadcom del E430 es una excepcion de nodo:
+no forma parte del instalador general.
 
 ## Capas
 
@@ -26,8 +28,10 @@ ayuda vive en `lib/help_*.sh`.
 ### Raiz
 
     bin/wifi            Preamble + dispatch. Sin logica real.
-    install.sh          Instala stack, symlink, units. No activa red.
-    uninstall.sh        Revierte install sin tocar perfiles NM.
+    install.sh          Instala el comando y las dependencias generales Debian.
+    uninstall.sh        Revierte la instalacion sin borrar perfiles NM.
+    nodes/<device>/        Instaladores y notas optativas por equipo.
+    nodes/thinkpadE430/    Driver Broadcom wl para PCI 14e4:4727.
     checks.sh           Verificacion post-install (read-only).
     README.md           Guia de uso.
     ARCHITECTURE.md     Este documento.
@@ -70,22 +74,19 @@ ayuda vive en `lib/help_*.sh`.
 
 ## Flujo de `install.sh`
 
-    require_root
-    -> relaunch en tmux (supervivencia SSH)
-    -> deteccion: SSH iface + antenas (USB=PRIMARY, nativa=SECONDARY)
-    -> install_deps (NM + iwd + utilidades + systemd-resolved)
-    -> _deps_ensure_resolved (systemd-resolved enabled, symlink resolv.conf)
-    -> si NM no esta activo: unmask + start
-    -> prompts SSID/PSK si no hay perfiles previos
-    -> crear perfiles NM por antena + persistir roles
-    -> radio_apply_autoconnect (PRIMARY=yes, SECONDARY=no)
-    -> migracion stack: stop iwd/dhcpcd/networkd, start NM
-    -> configure_ssh
-    -> symlink /usr/local/bin/wifi -> repo/bin/wifi
-    -> guardar install.state + checks.sh
+    require Debian + root + TTY
+    -> cargar lib/common.sh y lib/deps.sh
+    -> crear directorios de estado, config y logs
+    -> limpiar residuos del esquema antiguo
+    -> instalar dependencias generales (NetworkManager, iwd y utilidades)
+    -> enlazar /usr/local/bin/wifi al repo
+    -> escribir y habilitar wifi-boot-fallback.service
+    -> guardar install.state y ejecutar checks
 
-install.sh no activa red que no este ya configurada. No configura LAN,
-VPN ni tailscale -- esas areas no son parte del repo.
+El instalador prepara la herramienta, pero no crea perfiles, no migra
+servicios de red, no aplica hardening SSH y no instala drivers de nodo.
+Las operaciones de red se solicitan luego con `wifi`; el driver E430 se
+instala aparte desde `nodes/thinkpadE430/`.
 
 ## Flujo de `wifi <cmd>` (runtime)
 
@@ -147,63 +148,12 @@ la escribe si falta. `_fallback_wait_ip` confirma la asignacion.
 SECONDARY -> `no`. Cambiar rol reescribe el campo. `wifi autoconnect set`
 lo sobreescribe manualmente hasta el proximo cambio de rol.
 
-### Por que `wl` y no `brcmsmac` (BCM4313 / BCM4727)
+### Hardware especifico
 
-El driver open-source `brcmsmac` rompe HT en este chip. Sintomas:
-
-    - dmesg: brcmsmac brcms_ops_bss_info_changed: disassociated (repetido)
-    - dmesg: brcms_c_d11hdrs_mac80211: txop exceeded phylen 159/256 dur 1778/1504
-    - iw dev <iface> station dump: tx retries > tx packets (125-150%),
-      tx failed > 10%
-    - ping -c30 -i0.2 <gw>: 15-30% loss sostenido, rtt max 300-1000ms
-    - signal -22 a -47 dBm (antena sana, driver TX roto)
-    - iw dev <iface> scan funciona (RX OK) pero TX no llega
-
-No es antena danada: si el chip escanea 8+ APs y ve signal -22 dBm, el
-front-end RF esta sano. El rate control del driver negocia MCS 3-7 y el
-AP no recibe.
-
-Diagnostico reproducible (cualquier boot):
-
-    lspci -k -s 03:00.0 | grep "Kernel driver"
-    iw dev <iface> station dump | grep -E 'tx retries|tx failed|signal'
-    dmesg | grep -E 'brcmsmac|txop exceeded'
-
-Verificar tambien que no haya supplicant duplicado: ps -eo comm | grep
-wpa_supplicant debe estar vacio (iwd corre su propio supplicant D-Bus;
-un wpa_supplicant del boot anterior pelea la iface y produce el mismo
-sintoma).
-
-Fix (probado):
-
-    apt install -t trixie-backports linux-headers-"$(uname -r)" broadcom-sta-dkms
-
-    /etc/modprobe.d/blacklist-brcm.conf:
-        blacklist brcmsmac
-        blacklist b43
-        blacklist b43legacy
-        blacklist ssb
-        blacklist b44
-        blacklist brcm80211
-        blacklist brcmfmac
-
-    NO blacklistear bcma: es el bus PCI, sin el wl no bindea y la
-    antena desaparece en el proximo boot.
-
-    modprobe -r brcmsmac b43 b43legacy ssb b44
-    modprobe wl
-
-Resultado post-fix (medido): 0% loss, 0 retries, 0 failed, signal -28
-a -47 dBm, TX 65-72 Mbps. El chip se identifica como "Broadcom BCM4727
-802.11 Hybrid Wireless Controller 6.30.223.271" con wl, no como
-"BCM4313" con brcmsmac (lspci reportaba mal el modelo).
-
-Trade-off: broadcom-sta tiene CVEs locales conocidos (consultar la base
-publica CVE del paquete), no remotos; requieren ejecucion previa en la
-maquina. Riesgo aceptable
-frente a 25% de perdida constante. wl no soporta WPA3; si el AP pasa
-a WPA3-only, la tarjeta no conecta y hay que evaluar bajar el AP a WPA2
-mixed o asumir el 25% de perdida con brcmsmac.
+Las excepciones por equipo se mantienen fuera de `lib/` y del instalador
+general, bajo `nodes/<device>/`. El procedimiento Broadcom wl, sus
+diagnosticos y limitaciones estan documentados junto a su instalador en
+`nodes/thinkpadE430/README.md`.
 
 ## Entorno y operacion
 
