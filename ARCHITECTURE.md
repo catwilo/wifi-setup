@@ -32,7 +32,7 @@ ayuda vive en `lib/help_*.sh`.
     uninstall.sh        Revierte la instalacion sin borrar perfiles NM.
     nodes/<device>/        Instaladores y notas optativas por equipo.
     nodes/thinkpadE430/    Driver Broadcom wl para PCI 14e4:4727.
-    checks.sh           Verificacion post-install (read-only).
+    checks.sh           Verifica interfaces gestionadas, conectividad IP y DNS.
     README.md           Guia de uso.
     ARCHITECTURE.md     Este documento.
 
@@ -61,7 +61,7 @@ ayuda vive en `lib/help_*.sh`.
     fallback_state.sh   svc_snapshot, ensure_iwd_netconf, wait_ip, fix_routes.
     fallback_ops.sh     fallback_on/off/status.
     ssh.sh              Hardening SSH con rollback si sshd -t falla.
-    status.sh           status_run: reporte completo del stack.
+    status.sh           Reporta gestion NM por interfaz, conectividad IP y DNS.
 
     help_index.sh       Help top-level (wifi help).
     help_wifi.sh        Ayuda: status, scan, add, radio.

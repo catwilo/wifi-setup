@@ -55,6 +55,23 @@ setup() { setup_env; }
     [[ "$output" == *'return 1'* ]]
 }
 
+@test "wifi status: separa conectividad IP de DNS e informa WiFi unmanaged" {
+    run grep -A8 'NM no la gestiona' "$REPO/lib/status.sh"
+    [ "$status" -eq 0 ]
+    run grep -A10 'conectividad IP OK' "$REPO/lib/status.sh"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'getent hosts one.one.one.one'* ]]
+}
+
+@test "checks: falla por WiFi unmanaged y valida el stub de systemd-resolved" {
+    run grep -q '^_unmanaged=()' "$REPO/checks.sh"
+    [ "$status" -eq 0 ]
+    run grep -q 'antenas fuera de NetworkManager' "$REPO/checks.sh"
+    [ "$status" -eq 0 ]
+    run grep -q '/run/systemd/resolve/stub-resolv.conf' "$REPO/checks.sh"
+    [ "$status" -eq 0 ]
+}
+
 @test "DNS: _deps_ensure_resolved habilita systemd-resolved y symlinkea stub-resolv.conf" {
     run grep -A25 '^_deps_ensure_resolved()' "$REPO/lib/deps.sh"
     [ "$status" -eq 0 ]

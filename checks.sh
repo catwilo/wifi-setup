@@ -109,6 +109,19 @@ else
     done < <(nm_dev_wifi_list)
 fi
 
+_unmanaged=()
+for _wireless in /sys/class/net/*/wireless; do
+    [[ -d "${_wireless}" ]] || continue
+    _if="${_wireless%/wireless}"
+    _if="${_if##*/}"
+    _state="$(nmcli -t -f GENERAL.STATE dev show "${_if}" | cut -d: -f2-)"
+    [[ "${_state}" == *unmanaged* ]] && _unmanaged+=("${_if}")
+done
+if [[ "${#_unmanaged[@]}" -gt 0 ]]; then
+    _fail "antenas fuera de NetworkManager: ${_unmanaged[*]}"
+    _hint "revisa nmcli dev status y sudo wifi clean"
+fi
+
 # ---------------------------------------------------------------------------
 # IP + internet
 # ---------------------------------------------------------------------------
@@ -138,7 +151,14 @@ if getent hosts one.one.one.one >/dev/null 2>&1; then
     _pass "DNS OK"
 else
     _fail "DNS no resuelve"
-    _hint "cat /etc/resolv.conf"
+    _hint "resolvectl status; revisa /etc/resolv.conf y el DNS de la interfaz activa"
+fi
+
+if [[ ! -L /etc/resolv.conf ]] || [[ "$(readlink -f /etc/resolv.conf 2>/dev/null || true)" != "/run/systemd/resolve/stub-resolv.conf" ]]; then
+    _fail "/etc/resolv.conf no apunta al stub de systemd-resolved"
+    _hint "revisa la instalacion: sudo bash install.sh"
+else
+    _pass "/etc/resolv.conf usa systemd-resolved"
 fi
 
 # ---------------------------------------------------------------------------

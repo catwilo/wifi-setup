@@ -42,6 +42,13 @@ status_run() {
         [[ "${_if}" == "${RADIO_SECONDARY:-}" ]] && _rol="secondary"
         _state="$(cat "/sys/class/net/${_if}/operstate" 2>/dev/null || echo "?")"
         _ip="$(ip -4 -o addr show "${_if}" 2>/dev/null | awk '{print $4}' | head -1)"
+        if [ "${_mgr}" = "NetworkManager" ]; then
+            local _nm_state
+            _nm_state="$(nmcli -t -f GENERAL.STATE dev show "${_if}" 2>/dev/null | cut -d: -f2-)"
+            if [[ "${_nm_state}" == *unmanaged* ]]; then
+                warn "${_if}: NM no la gestiona (estado: ${_nm_state})"
+            fi
+        fi
         _net=""
         if [ "${_mgr}" = "NetworkManager" ]; then
             local _prof
@@ -82,8 +89,13 @@ status_run() {
 
     section "Internet"
     if ping -c1 -W2 1.1.1.1 >/dev/null 2>&1; then
-        ok "OK (ping 1.1.1.1)"
+        ok "conectividad IP OK (ping 1.1.1.1)"
     else
-        warn "sin conectividad a 1.1.1.1"
+        warn "sin conectividad IP a 1.1.1.1"
+    fi
+    if getent hosts one.one.one.one >/dev/null 2>&1; then
+        ok "DNS OK (one.one.one.one)"
+    else
+        warn "DNS falla (one.one.one.one); revisar wifi checks y resolvectl status"
     fi
 }
